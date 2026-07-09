@@ -3,9 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Hastene Sevk</title>
+<title>Hastane Sevk</title>
 
-<!-- PWA Meta -->
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#050822">
@@ -21,12 +20,11 @@
     font-family: sans-serif;
   }
 
-  /* Alt katman iframe */
   #iframeContainer {
     position: absolute; top:0; left:0;
     width:100%; height:100%;
     opacity:0;
-    transition: opacity 1s ease;
+    transition: opacity 0.6s ease;
     z-index:1;
   }
   #iframeContainer.visible { opacity:1; }
@@ -37,11 +35,10 @@
     opacity:0;
   }
 
-  /* Ön katman overlay */
   #overlay {
     position:absolute; top:0; left:0;
     width:100%; height:100%;
-    background-color: rgba(5,8,34,0.95);
+    background-color: rgba(5,8,34,0.98);
     display:flex;
     justify-content:center;
     align-items:center;
@@ -49,7 +46,6 @@
     z-index:10;
   }
 
-  /* Spinner animasyonu */
   .spinner {
     width:80px; height:80px;
     border-radius:50%;
@@ -61,35 +57,107 @@
 
   @keyframes spin {0%{transform:rotate(0deg);}100%{transform:rotate(360deg);}}
 
-  #loadingText {color:#FAB005;font-size:18px;font-weight:bold;}
+  #loadingText {color:#FAB005;font-size:16px;font-weight:bold; text-align: center; padding: 0 20px; line-height: 1.6;}
+  
+  .btn {
+    display: none;
+    margin-top: 20px;
+    padding: 12px 24px;
+    border: none;
+    border-radius: 25px;
+    font-weight: bold;
+    font-size: 14px;
+    cursor: pointer;
+    box-shadow: 0 0 15px rgba(254, 176, 5, 0.4);
+    transition: all 0.2s;
+  }
+  #retryBtn { background-color: #FAB005; color: #050822; }
+  #fallbackBtn { background-color: #ffffff; color: #050822; }
+  .btn:active { transform: scale(0.95); }
 </style>
 </head>
 <body>
 
 <div id="overlay">
-  <div class="spinner"></div>
-  <div id="loadingText">Yükleniyor...</div>
+  <div class="spinner" id="mainSpinner"></div>
+  <div id="loadingText">Sistem yükleniyor...<br><small style="font-weight:normal; opacity:0.7;">Güvenli bağlantı doğrulanıyor.</small></div>
+  <button id="retryBtn" class="btn">Tekrar Dene</button>
+  <button id="fallbackBtn" class="btn">Sistemi Yeni Sekmede Aç</button>
 </div>
 
 <div id="iframeContainer">
-  <iframe src="https://script.google.com/macros/s/AKfycbzwLjN94do9nzS08xjkUCkimtrq-5yOzABmO-617s0oiyV1DkDNRSqwgBbmCAIN3isSDQ/exec"></iframe>
+  <iframe id="targetIframe"></iframe>
 </div>
 
 <script>
   const overlay = document.getElementById('overlay');
   const iframeContainer = document.getElementById('iframeContainer');
-  const iframe = iframeContainer.querySelector('iframe');
+  const iframe = document.getElementById('targetIframe');
+  const loadingText = document.getElementById('loadingText');
+  const retryBtn = document.getElementById('retryBtn');
+  const fallbackBtn = document.getElementById('fallbackBtn');
+  const spinner = document.getElementById('mainSpinner');
 
-  // Spinner ve fade-in açılma durumu
-  iframe.style.opacity = "0";
-  let iframeLoaded = false;
+  const mainUrl = "https://script.google.com/macros/s/AKfycbzwLjN94do9nzS08xjkUCkimtrq-5yOzABmO-617s0oiyV1DkDNRSqwgBbmCAIN3isSDQ/exec";
+  
+  let startTime = 0;
+  let retryCount = 0;
+  const maxRetries = 8; // Bağlantıyı yakalayana kadar 8 kez arkada dener
+  let watchTimer = null;
+  let hasResolved = false;
 
+  function loadIframe() {
+    hasResolved = false;
+    iframe.style.opacity = "0";
+    retryBtn.style.display = "none";
+    fallbackBtn.style.display = "none";
+    
+    // Her denemede tarayıcı önbelleğini tamamen sıfırlayan benzersiz token
+    const cacheBuster = (mainUrl.includes('?') ? '&' : '?') + 'token=' + Date.now() + Math.random().toString(36).substring(2, 7);
+    
+    startTime = Date.now(); // Zaman sayacını başlat
+    iframe.src = mainUrl + cacheBuster;
+
+    // Uzun süreli donmalar için Zaman Aşımı (8 saniye)
+    clearTimeout(watchTimer);
+    watchTimer = setTimeout(() => {
+      if (!hasResolved) {
+        handleFailure();
+      }
+    }, 8000); 
+  }
+
+  // Tarayıcı iframe yüklemesini bitirdiğinde (Hata sayfası dahil) burası tetiklenir
   iframe.addEventListener('load', () => {
-    iframeLoaded = true;
-    setTimeout(showIframe, 300); // yumuşak fade-in
+    const loadDuration = Date.now() - startTime;
+
+    // GERÇEK KONTROL BURASI:
+    // Eğer yüklenme 1.5 saniyeden (1500ms) kısa sürdüyse, tarayıcı sayfayı yüklememiş,
+    // "Bağlanmayı Reddetti" hatasını anında fırlatmış demektir.
+    if (loadDuration < 1800) {
+      clearTimeout(watchTimer);
+      handleFailure();
+    } else {
+      // Süre 1.5 saniyeden uzun sürdüyse Google sunucusu yanıt vermiştir, içeri alabiliriz.
+      hasResolved = true;
+      clearTimeout(watchTimer);
+      showIframe();
+    }
   });
 
-  setTimeout(() => { if(!iframeLoaded) showIframe(); }, 2000);
+  function handleFailure() {
+    if (retryCount < maxRetries) {
+      retryCount++;
+      loadingText.innerHTML = `Sistem kararlı bağlantı arıyor...<br><small style="font-weight:normal; opacity:0.8;">Deneme ${retryCount}/${maxRetries}</small>`;
+      setTimeout(loadIframe, 600); // Yarım saniye bekleyip temiz bir istek daha atar
+    } else {
+      // 8 denemede de inatla reddettiyse kullanıcıyı çaresiz bırakmıyoruz
+      spinner.style.animation = "none";
+      loadingText.innerHTML = "<span style='color:#ff4a4a;'>Bağlantı Sağlanamadı</span><br>Tarayıcı güvenliği şu an iframe geçişine izin vermiyor.";
+      retryBtn.style.display = "inline-block";
+      fallbackBtn.style.display = "inline-block";
+    }
+  }
 
   function showIframe() {
     overlay.style.display = 'none';
@@ -97,12 +165,24 @@
     iframe.style.opacity = "1";
   }
 
-  // Service Worker kaydı
+  retryBtn.addEventListener('click', () => {
+    retryCount = 0;
+    spinner.style.animation = "spin 1s linear infinite";
+    loadingText.innerHTML = "Yeniden başlatılıyor...";
+    loadIframe();
+  });
+
+  fallbackBtn.addEventListener('click', () => {
+    window.open(mainUrl, '_blank');
+  });
+
+  // Sistemi başlat
+  loadIframe();
+
+  // Service Worker
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('/sw.js')
-      .then(reg => console.log('Service Worker kayıtlı:', reg))
-      .catch(err => console.log('Service Worker hatası:', err));
+      navigator.serviceWorker.register('/sw.js').catch(err => console.log(err));
     });
   }
 </script>
