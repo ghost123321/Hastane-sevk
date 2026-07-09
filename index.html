@@ -33,6 +33,7 @@
     width:100%; height:100%;
     border:none;
     opacity:0;
+    transition: opacity 0.3s ease;
   }
 
   #overlay {
@@ -72,7 +73,7 @@
     transition: all 0.2s;
   }
   #retryBtn { background-color: #FAB005; color: #050822; }
-  #fallbackBtn { background-color: #ffffff; color: #050822; }
+  #fallbackBtn { background-color: #ffffff; color: #050822; margin-top: 10px; }
   .btn:active { transform: scale(0.95); }
 </style>
 </head>
@@ -98,11 +99,15 @@
   const fallbackBtn = document.getElementById('fallbackBtn');
   const spinner = document.getElementById('mainSpinner');
 
+  // Iframe içinde açılmaya çalışacak asıl script linki
   const mainUrl = "https://script.google.com/macros/s/AKfycbzwLjN94do9nzS08xjkUCkimtrq-5yOzABmO-617s0oiyV1DkDNRSqwgBbmCAIN3isSDQ/exec";
+  
+  // Sadece yeni sekme butonunun açacağı yedek site linki
+  const siteUrl = "https://sites.google.com/view/hastane-sevk/main";
   
   let startTime = 0;
   let retryCount = 0;
-  const maxRetries = 8; // Bağlantıyı yakalayana kadar 8 kez arkada dener
+  const maxRetries = 8; 
   let watchTimer = null;
   let hasResolved = false;
 
@@ -112,13 +117,11 @@
     retryBtn.style.display = "none";
     fallbackBtn.style.display = "none";
     
-    // Her denemede tarayıcı önbelleğini tamamen sıfırlayan benzersiz token
     const cacheBuster = (mainUrl.includes('?') ? '&' : '?') + 'token=' + Date.now() + Math.random().toString(36).substring(2, 7);
     
-    startTime = Date.now(); // Zaman sayacını başlat
+    startTime = Date.now(); 
     iframe.src = mainUrl + cacheBuster;
 
-    // Uzun süreli donmalar için Zaman Aşımı (8 saniye)
     clearTimeout(watchTimer);
     watchTimer = setTimeout(() => {
       if (!hasResolved) {
@@ -127,18 +130,13 @@
     }, 8000); 
   }
 
-  // Tarayıcı iframe yüklemesini bitirdiğinde (Hata sayfası dahil) burası tetiklenir
   iframe.addEventListener('load', () => {
     const loadDuration = Date.now() - startTime;
 
-    // GERÇEK KONTROL BURASI:
-    // Eğer yüklenme 1.5 saniyeden (1500ms) kısa sürdüyse, tarayıcı sayfayı yüklememiş,
-    // "Bağlanmayı Reddetti" hatasını anında fırlatmış demektir.
     if (loadDuration < 1500) {
       clearTimeout(watchTimer);
       handleFailure();
     } else {
-      // Süre 1.5 saniyeden uzun sürdüyse Google sunucusu yanıt vermiştir, içeri alabiliriz.
       hasResolved = true;
       clearTimeout(watchTimer);
       showIframe();
@@ -149,9 +147,9 @@
     if (retryCount < maxRetries) {
       retryCount++;
       loadingText.innerHTML = `Sistem kararlı bağlantı arıyor...<br><small style="font-weight:normal; opacity:0.8;">Deneme ${retryCount}/${maxRetries}</small>`;
-      setTimeout(loadIframe, 600); // Yarım saniye bekleyip temiz bir istek daha atar
+      setTimeout(loadIframe, 1000); 
     } else {
-      // 8 denemede de inatla reddettiyse kullanıcıyı çaresiz bırakmıyoruz
+      // 8 deneme bittiğinde otomatik yönlendirme yapmaz, sadece butonları görünür kılar
       spinner.style.animation = "none";
       loadingText.innerHTML = "<span style='color:#ff4a4a;'>Bağlantı Sağlanamadı</span><br>Tarayıcı güvenliği şu an iframe geçişine izin vermiyor.";
       retryBtn.style.display = "inline-block";
@@ -165,6 +163,7 @@
     iframe.style.opacity = "1";
   }
 
+  // Tekrar dene butonu asıl sistemi (iframe) yeniden yüklemeyi dener
   retryBtn.addEventListener('click', () => {
     retryCount = 0;
     spinner.style.animation = "spin 1s linear infinite";
@@ -172,8 +171,9 @@
     loadIframe();
   });
 
+  // Yeni sekme butonu sadece belirlenen siteUrl'sini yeni sekmede açar
   fallbackBtn.addEventListener('click', () => {
-    window.open(mainUrl, '_blank');
+    window.open(siteUrl, '_blank');
   });
 
   // Sistemi başlat
