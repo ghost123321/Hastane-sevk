@@ -134,7 +134,7 @@
     // GERÇEK KONTROL BURASI:
     // Eğer yüklenme 1.5 saniyeden (1500ms) kısa sürdüyse, tarayıcı sayfayı yüklememiş,
     // "Bağlanmayı Reddetti" hatasını anında fırlatmış demektir.
-    if (loadDuration < 1800) {
+    if (loadDuration < 1500) {
       clearTimeout(watchTimer);
       handleFailure();
     } else {
